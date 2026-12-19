@@ -26,4 +26,4 @@ Developer: [Kauan M.](https://github.com/kauanmezavila)
 
 # License
 
-[MIT License](https://github.com/whispers/blob/main/LICENSE)
+[MIT License](https://github.com/kauanmezavila/whispers/blob/main/LICENSE)

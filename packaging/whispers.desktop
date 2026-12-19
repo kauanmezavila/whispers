@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Whispers
+Exec=whispers
+Icon=whispers
+Categories=Game;
+Terminal=false

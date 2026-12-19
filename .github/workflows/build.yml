@@ -1,0 +1,179 @@
+name: Build game packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86_64
+            platform: windows
+            runner: windows-latest
+          - name: Linux x86_64
+            platform: linux
+            runner: ubuntu-22.04
+          - name: macOS Universal
+            platform: macos
+            runner: macos-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            git \
+            pkg-config \
+            libasound2-dev \
+            libegl1-mesa-dev \
+            libgl1-mesa-dev \
+            libwayland-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxcb-randr0-dev \
+            libxcb-xinerama0-dev \
+            libxcb-xinput-dev \
+            libxcb-xkb-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxinerama-dev \
+            libxkbcommon-dev \
+            libxrandr-dev
+
+      - name: Configure Windows
+        if: matrix.platform == 'windows'
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DWHISPERS_FETCH_RAYLIB=ON
+
+      - name: Configure Linux
+        if: matrix.platform == 'linux'
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DWHISPERS_FETCH_RAYLIB=ON
+
+      - name: Configure macOS Universal
+        if: matrix.platform == 'macos'
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DWHISPERS_FETCH_RAYLIB=ON
+          "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Compile
+        run: cmake --build build --config Release --parallel
+
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          cmake --install build --config Release --prefix staging
+          if (!(Test-Path "staging/bin/whispers.exe")) { throw "Missing game executable" }
+          if (!(Test-Path "staging/bin/assets")) { throw "Missing game assets" }
+          if (!(Test-Path "staging/share/licenses/raylib/LICENSE")) { throw "Missing raylib license" }
+          Copy-Item staging/share/doc/Whispers/* staging/bin/
+          Copy-Item staging/share/licenses/raylib/LICENSE staging/bin/raylib-LICENSE.txt
+          Compress-Archive -Path staging/bin/* -DestinationPath Whispers-windows-x86_64.zip
+
+      - name: Package Linux AppImage
+        if: matrix.platform == 'linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          LINUXDEPLOY_OUTPUT_APP_NAME: Whispers
+          LDAI_OUTPUT: Whispers-linux-x86_64.AppImage
+        run: |
+          cmake --install build --prefix "$PWD/AppDir/usr"
+          test -x AppDir/usr/bin/whispers
+          test -d AppDir/usr/bin/assets
+          curl --fail --location --silent --show-error \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+            --output linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir AppDir \
+            --desktop-file packaging/whispers.desktop \
+            --icon-file packaging/whispers.svg \
+            --output appimage
+          chmod +x Whispers-linux-x86_64.AppImage
+
+      - name: Package macOS Universal app
+        if: matrix.platform == 'macos'
+        run: |
+          cmake --install build --config Release --prefix staging
+          mkdir -p Whispers.app/Contents/MacOS
+          mkdir -p Whispers.app/Contents/Resources
+          cp staging/bin/whispers Whispers.app/Contents/MacOS/whispers
+          cp -R staging/bin/assets Whispers.app/Contents/MacOS/assets
+          cp -R staging/share/doc Whispers.app/Contents/Resources/doc
+          cp -R staging/share/licenses Whispers.app/Contents/Resources/licenses
+          cp packaging/Info.plist Whispers.app/Contents/Info.plist
+          ditto -c -k --sequesterRsrc --keepParent \
+            Whispers.app Whispers-macos-universal.zip
+
+      - name: Upload Windows package
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Whispers-windows-x86_64
+          path: Whispers-windows-x86_64.zip
+          if-no-files-found: error
+
+      - name: Upload Linux package
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Whispers-linux-x86_64
+          path: Whispers-linux-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Upload macOS package
+        if: matrix.platform == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Whispers-macos-universal
+          path: Whispers-macos-universal.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Whispers-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Whispers $GITHUB_REF_NAME" \
+            --generate-notes

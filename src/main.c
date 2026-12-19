@@ -197,6 +197,7 @@ static void SwitchMusic(Music **currentMusic, Music *nextMusic)
 int main(void)
 {
     InitWindow(1280, 720, "Whispers");
+    ChangeDirectory(GetApplicationDirectory());
     SetTargetFPS(60);
 
     Shader cloudShader = LoadShader("assets/shaders/cloud.vs", "assets/shaders/cloud.fs");

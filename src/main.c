@@ -14,6 +14,8 @@
 #define GAME_TICK_RATE 60.0f
 #define HAZE_PRELUDE_FALLBACK_DURATION 8.0
 #define HAZE_FRENZY_FALLBACK_DURATION 30.0
+#define HAZE_FRENZY_MAX_DURATION 137.0
+#define HAZE_COOLDOWN_DURATION 30.0
 #define HAZE_CALM_DURATION 5.0
 #define PLAYER_FALL_START_HEIGHT 120.0f
 
@@ -307,16 +309,14 @@ int main(void)
         "What are those things?? Good luck that i was with my gun before i come here...",
         "What is this place? Am i dead?",
         "I only remember of grabing my gun because someone broke in my house...",
-        "Why those things keep showing up?",
         "What happen if some of those creatures catch me?",
         "The strangest part is that they show up and walk normally, but when they see me...",
         "Why the sun is so strange? I don't have a good felling about him...",
         "Where i need to go? Or, what i need to do to get out of whatever here is?",
-        "I don't thirsty or hungry, why?",
         "Good luck those things don't show up really fast",
         "A machine gun would be pretty good here",
         "Wait, why my gun reload alone? I just bringed the magazine on it...",
-        "The strangest part here is the ambient, is calm, but at the same time really creepy"
+        "The strangest part here is the ambient, is calm, but at the same time really creepy",
         "Every kill makes me fell strange...",
         "Is like every kill makes this place hates me more...",
         "Why i felling so strange??",
@@ -326,6 +326,7 @@ int main(void)
     };
     HazePhase hazePhase = HAZE_PHASE_WAITING;
     double hazePhaseStartTime = 0.0;
+    float hazeCooldownProgress = 0.0f;
     Music *hazePreludeTrack = &musicHazePrelude;
     Music *hazeFrenzyTrack = &musicHaze;
     double hazePreludeDuration = HAZE_PRELUDE_FALLBACK_DURATION;
@@ -518,6 +519,8 @@ int main(void)
                     hazePreludeDuration = HAZE_PRELUDE_FALLBACK_DURATION;
                 if (hazeFrenzyDuration <= 0.0)
                     hazeFrenzyDuration = HAZE_FRENZY_FALLBACK_DURATION;
+                hazeFrenzyDuration = fmin(hazeFrenzyDuration,
+                                          HAZE_FRENZY_MAX_DURATION);
 
                 hazePhase = HAZE_PHASE_PRELUDE;
                 hazePhaseStartTime = GetTime();
@@ -537,11 +540,28 @@ int main(void)
             {
                 hazePhase = HAZE_PHASE_FRENZY;
                 hazePhaseStartTime = GetTime();
+                hazeCooldownProgress = 0.0f;
                 WeaponActivateMachineGun(&weapon);
                 SwitchMusic(&currentMusic, hazeFrenzyTrack);
+                SetMusicVolume(*hazeFrenzyTrack, 1.0f);
                 EnemySystemSetFrenzy(&enemies, true);
                 say("Damn.");
             }
+        }
+
+        if (!showMenu && !playerDead && hazePhase == HAZE_PHASE_FRENZY)
+        {
+            double frenzyElapsed = GetTime() - hazePhaseStartTime;
+            double cooldownStart = fmax(0.0,
+                                        hazeFrenzyDuration - HAZE_COOLDOWN_DURATION);
+            hazeCooldownProgress = (float)((frenzyElapsed - cooldownStart) /
+                                           HAZE_COOLDOWN_DURATION);
+            hazeCooldownProgress = fmaxf(0.0f, fminf(1.0f,
+                                                     hazeCooldownProgress));
+            EnemySystemSetFrenzyIntensity(&enemies,
+                                          1.0f - hazeCooldownProgress);
+            SetMusicVolume(*hazeFrenzyTrack,
+                           1.0f - 0.75f * hazeCooldownProgress);
         }
 
         if (!showMenu && !playerDead && hazePhase == HAZE_PHASE_FRENZY &&
@@ -802,7 +822,7 @@ int main(void)
                  hazeShader.id > 0)
         {
             float hazeTime = (float)GetTime();
-            float hazeIntensity = 1.45f;
+            float hazeIntensity = 1.45f - 1.37f * hazeCooldownProgress;
             if (hazePhase == HAZE_PHASE_PRELUDE)
             {
                 float preludeProgress = (float)((GetTime() - hazePhaseStartTime) /
@@ -811,7 +831,8 @@ int main(void)
                 hazeIntensity = 0.08f + 0.82f * preludeProgress;
             }
             float hazePulse = hazePhase == HAZE_PHASE_FRENZY
-                                  ? 0.85f + 0.45f * sinf(hazeTime * 2.7f)
+                                  ? (0.85f + 0.45f * sinf(hazeTime * 2.7f)) *
+                                        (1.0f - 0.4f * hazeCooldownProgress)
                                   : 0.72f + 0.28f * sinf(hazeTime * 2.7f);
             if (hazeTimeLocation >= 0)
                 SetShaderValue(hazeShader, hazeTimeLocation, &hazeTime,

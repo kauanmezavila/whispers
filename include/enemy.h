@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define ENEMY_MAX_COUNT 12
+#define ENEMY_MAX_COUNT 24
 
 typedef enum EnemyState
 {

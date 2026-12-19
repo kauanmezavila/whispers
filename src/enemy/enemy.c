@@ -12,6 +12,7 @@
 #define ENEMY_SIGHT_RANGE 100.0f
 #define ENEMY_SHOT_HEARING_RANGE 500.0f
 #define ENEMY_ATTACK_RANGE 2.8f
+#define ENEMY_DESPAWN_DISTANCE 96.0f
 #define ENEMY_MODEL_SCALE 1.0f
 #define ENEMY_MODEL_YAW_OFFSET_DEG 0
 #define ENEMY_MAX_SLOPE 1.15f
@@ -213,7 +214,7 @@ void EnemySystemSetFrenzy(EnemySystem *system, bool enabled)
 
 void EnemySystemSetFrenzyIntensity(EnemySystem *system, float intensity)
 {
-    if (system == NULL || !system->initialized || system->frenzyMode)
+    if (system == NULL || !system->initialized)
         return;
 
     intensity = fmaxf(0.0f, fminf(1.0f, intensity));
@@ -382,6 +383,24 @@ void EnemySystemUpdate(EnemySystem *system, const Player *player, bool playerFir
         player->camera.position.x,
         WorldGetHeight(player->camera.position.x, player->camera.position.z),
         player->camera.position.z};
+
+    const float despawnDistanceSqr = ENEMY_DESPAWN_DISTANCE *
+                                     ENEMY_DESPAWN_DISTANCE;
+    for (int i = 0; i < ENEMY_MAX_COUNT; i++)
+    {
+        Enemy *enemy = &system->enemies[i];
+        if (!enemy->active)
+            continue;
+
+        float dx = enemy->position.x - playerPosition.x;
+        float dz = enemy->position.z - playerPosition.z;
+        if (dx * dx + dz * dz > despawnDistanceSqr)
+        {
+            enemy->active = false;
+            enemy->dying = false;
+        }
+    }
+
     int activeCount = ActiveEnemyCount(system);
 
     if (activeCount < ENEMY_MAX_COUNT && now >= system->nextSpawnTime)
@@ -392,10 +411,10 @@ void EnemySystemUpdate(EnemySystem *system, const Player *player, bool playerFir
             {
                 SpawnEnemy(system, &system->enemies[i], playerPosition);
                 float spawnDelayMin = system->frenzyIntensity > 0.0f
-                                          ? 4.0f + (0.35f - 4.0f) * system->frenzyIntensity
+                                          ? 4.0f + (0.25f - 4.0f) * system->frenzyIntensity
                                           : 12.0f;
                 float spawnDelayMax = system->frenzyIntensity > 0.0f
-                                          ? 6.0f + (0.65f - 6.0f) * system->frenzyIntensity
+                                          ? 6.0f + (0.4f - 6.0f) * system->frenzyIntensity
                                           : 22.0f;
                 system->nextSpawnTime = now + RandomRange(
                     system, spawnDelayMin, spawnDelayMax);

@@ -293,6 +293,7 @@ int main(void)
     Model sunModel = LoadModelFromMesh(sunMesh);
 
     bool playerDead = false;
+    int playerDeathCounter = 0;
     double playerDeathTime = 0.0;
     bool showMenu = true;
     bool running = true;
@@ -307,10 +308,6 @@ int main(void)
 
     int tick = 0;
     float tickAccumulator = 0.0f;
-    bool introLineSaid = false;
-    bool enemyDialogue3Said = false;
-    bool enemyDialogue4Said = false;
-    bool enemyDialogue5Said = false;
     while (running && !WindowShouldClose())
     {
         if (IsKeyPressed(KEY_F11))
@@ -347,10 +344,6 @@ int main(void)
                 tickAccumulator = 0.0f;
                 hazePhase = HAZE_PHASE_WAITING;
                 hazePhaseStartTime = 0.0;
-                introLineSaid = false;
-                enemyDialogue3Said = false;
-                enemyDialogue4Said = false;
-                enemyDialogue5Said = false;
                 DisableCursor();
                 Vector3 forward = Vector3Normalize(
                     Vector3Subtract(player.camera.target, player.camera.position));
@@ -389,28 +382,29 @@ int main(void)
             }
             EnemySystemUpdate(&enemies, &player, weapon.shotThisFrame);
 
-            if (!introLineSaid && tick >= 1)
+            if (tick == 1)
             {
-                say("HAAAA where im falling??");
-                introLineSaid = true;
+                say("HAAA why im falling?");
             }
 
-            if (enemyCounter >= 3 && !enemyDialogue3Said)
+            if (enemyCounter == 3)
             {
                 say("What are those things?? Good luck that i was with my gun before i come here...");
-                enemyDialogue3Said = true;
             }
 
-            if (enemyCounter >= 4 && !enemyDialogue4Said)
+            if (enemyCounter == 4)
             {
                 say("What is this place? Am i dead?");
-                enemyDialogue4Said = true;
             }
 
-            if (enemyCounter >= 5 && !enemyDialogue5Said)
+            if (enemyCounter == 5)
             {
                 say("I only remember of grabing my gun because someone broke in my house...");
-                enemyDialogue5Said = true;
+            }
+
+            if (enemyCounter == 6)
+            {
+                say("Why those things keep showing up?");
             }
 
             if (weapon.shotThisFrame)
@@ -446,8 +440,27 @@ int main(void)
                     if (!EnemyIsActive(&enemies, i))
                         continue;
                     playerDead = true;
+                    playerDeathCounter++;
                     playerDeathTime = GetTime();
                     SwitchMusic(&currentMusic, &musicDeath);
+                    if (playerDeathCounter == 1)
+                        say("[WHISPERING VOICE]: Try press SHIFT next time.");
+                    if (playerDeathCounter == 2)
+                        say("[WHISPERING VOICE]: You tryed to press SHIFT?.");
+                    if (playerDeathCounter == 3)
+                        say("[WHISPERING VOICE]: You know that you have a gun, right?");
+                    if (playerDeathCounter == 4)
+                        say("[WHISPERING VOICE]: Don't run backwards, only forwards.");
+                    if (playerDeathCounter == 5)
+                        say("[WHISPERING VOICE]: I will be quiet now, give your best.");
+                    if (playerDeathCounter == 12)
+                        say("[WHISPERING VOICE]: Are you okay?");
+                    if (playerDeathCounter == 50)
+                        say("[WHISPERING VOICE]: what...?");
+                    if (playerDeathCounter == 67)
+                        say("[WHISPERING VOICE]: 67?! Is proposital??");
+                    if (playerDeathCounter == 1000)
+                        say("[WHISPERING VOICE]: I don't know HOW you achieve that, but, thanks for playing that much :).");
                     deathShader = LoadShader(0, "assets/shaders/death.fs");
                     if (deathShader.id == 0)
                         TraceLog(LOG_WARNING, "Death shader failed to load; showing the scene without its filter.");
@@ -565,10 +578,6 @@ int main(void)
             hazePhaseStartTime = 0.0;
             tick = 0;
             tickAccumulator = 0.0f;
-            introLineSaid = false;
-            enemyDialogue3Said = false;
-            enemyDialogue4Said = false;
-            enemyDialogue5Said = false;
 
             // Keep the loaded ascension shader, but clear this run's state.
             ascension.active = false;
@@ -826,7 +835,7 @@ int main(void)
                                    ? hazePreludeDuration + hazeFrenzyDuration - phaseElapsed
                                    : hazeFrenzyDuration - phaseElapsed;
             int remainingSeconds = (int)ceil(fmax(0.0, remaining));
-            const char *timer = TextFormat("HAZE %02d:%02d",
+            const char *timer = TextFormat("SURVIVE %02d:%02d",
                                            remainingSeconds / 60,
                                            remainingSeconds % 60);
             int timerFontSize = 30;

@@ -6,7 +6,7 @@
 #include <stddef.h>
 
 #define ENEMY_ANIMATION_FPS 24.0f
-#define ENEMY_WALK_SPEED_MULTIPLIER 15.0f
+#define ENEMY_COMBAT_ANIMATION_MULTIPLIER 15.0f
 #define ENEMY_MODEL_PATH "assets/enemies/enemy-animated.glb"
 #define INITIAL_ENEMY_COUNT 3
 #define ENEMY_SIGHT_RANGE 100.0f
@@ -49,16 +49,18 @@ static int FindAnimation(const EnemySystem *system, const char *name)
 static void SelectStateAnimation(EnemySystem *system, Enemy *enemy, bool force)
 {
     int animation = system->idleAnimation;
-    if (enemy->state != ENEMY_STATE_ATTACK && system->walkAnimation >= 0)
+    bool moving = Vector3LengthSqr(enemy->velocity) > 0.04f;
+    if (enemy->state != ENEMY_STATE_ATTACK && moving &&
+        system->walkAnimation >= 0)
         animation = system->walkAnimation;
 
-    if (force || enemy->animationState != (int)enemy->state)
+    if (force || enemy->animationIndex != animation)
     {
         enemy->animationIndex = animation;
-        enemy->animationState = (int)enemy->state;
         enemy->animationFrame = 0.0f;
         enemy->animationOneShot = false;
     }
+    enemy->animationState = (int)enemy->state;
 }
 
 static int ActiveEnemyCount(const EnemySystem *system)
@@ -494,9 +496,10 @@ void EnemySystemUpdate(EnemySystem *system, const Player *player, bool playerFir
             else if (animation.keyframeCount > 1)
             {
                 float playbackSpeed = ENEMY_ANIMATION_FPS;
-                // Only the looping Walk clip receives the speed multiplier.
-                if (enemy->animationIndex == system->walkAnimation)
-                    playbackSpeed *= ENEMY_WALK_SPEED_MULTIPLIER;
+                // Speed up the animation while chasing or attacking.
+                if (enemy->state == ENEMY_STATE_CHASE ||
+                    enemy->state == ENEMY_STATE_ATTACK)
+                    playbackSpeed *= ENEMY_COMBAT_ANIMATION_MULTIPLIER;
 
                 enemy->animationFrame = fmodf(enemy->animationFrame + deltaTime * playbackSpeed,
                                               (float)animation.keyframeCount);

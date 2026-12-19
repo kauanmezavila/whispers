@@ -15,6 +15,7 @@
 #define HAZE_PRELUDE_FALLBACK_DURATION 8.0
 #define HAZE_FRENZY_FALLBACK_DURATION 30.0
 #define HAZE_CALM_DURATION 5.0
+#define PLAYER_FALL_START_HEIGHT 120.0f
 
 typedef enum HazePhase
 {
@@ -281,6 +282,7 @@ int main(void)
     Sound pistolReload = LoadSound("assets/audio/gun-reload.mp3");
     Sound machineGunShot = LoadSound("assets/audio/machine-shot.mp3");
     Sound machineGunReload = LoadSound("assets/audio/machine-reload.mp3");
+    Sound narrationVoice = LoadSound("assets/audio/narration-voice.mp3");
     Music musicAmbient = LoadMusicStream("assets/audio/ambient.mp3");
     Music musicDeath = LoadMusicStream("assets/audio/death.mp3");
     Music musicHazePrelude = LoadMusicStream("assets/audio/hazeOne.mp3");
@@ -297,8 +299,31 @@ int main(void)
     double playerDeathTime = 0.0;
     bool showMenu = true;
     bool running = true;
+    bool introNarrationActive = false;
 
     int enemyCounter = 0;
+    int enemyCounterCache = 0;
+    static const char *enemyCounterDialogues[] = {
+        "What are those things?? Good luck that i was with my gun before i come here...",
+        "What is this place? Am i dead?",
+        "I only remember of grabing my gun because someone broke in my house...",
+        "Why those things keep showing up?",
+        "What happen if some of those creatures catch me?",
+        "The strangest part is that they show up and walk normally, but when they see me...",
+        "Why the sun is so strange? I don't have a good felling about him...",
+        "Where i need to go? Or, what i need to do to get out of whatever here is?",
+        "I don't thirsty or hungry, why?",
+        "Good luck those things don't show up really fast",
+        "A machine gun would be pretty good here",
+        "Wait, why my gun reload alone? I just bringed the magazine on it...",
+        "The strangest part here is the ambient, is calm, but at the same time really creepy"
+        "Every kill makes me fell strange...",
+        "Is like every kill makes this place hates me more...",
+        "Why i felling so strange??",
+        "Something BAD is about to happen... i can fell it",
+        "I need to get out of here NOW",
+        "[WHISPERING VOICE]: One last",
+    };
     HazePhase hazePhase = HAZE_PHASE_WAITING;
     double hazePhaseStartTime = 0.0;
     Music *hazePreludeTrack = &musicHazePrelude;
@@ -344,13 +369,16 @@ int main(void)
                 tickAccumulator = 0.0f;
                 hazePhase = HAZE_PHASE_WAITING;
                 hazePhaseStartTime = 0.0;
+                enemyCounterCache = 0;
+                ClearSayQueue();
                 DisableCursor();
                 Vector3 forward = Vector3Normalize(
                     Vector3Subtract(player.camera.target, player.camera.position));
                 float spawnX = 0.0f;
                 float spawnZ = 6.0f;
                 player.camera.position = (Vector3){
-                    spawnX, WorldGetHeight(spawnX, spawnZ) + 46.0f, spawnZ};
+                    spawnX, WorldGetHeight(spawnX, spawnZ) + PLAYER_FALL_START_HEIGHT,
+                    spawnZ};
                 player.camera.target = Vector3Add(player.camera.position,
                                                   Vector3Scale(forward, 4.0f));
                 player.velocity = (Vector2){0};
@@ -360,7 +388,26 @@ int main(void)
                 EnemySystemInit(&enemies, player.camera.position);
                 systemsReady = true;
                 WorldUpdate(player.camera.position);
+                introNarrationActive = true;
+                PauseMusicStream(*currentMusic);
+                PlaySound(narrationVoice);
             }
+        }
+
+        if (introNarrationActive)
+        {
+            if (IsSoundPlaying(narrationVoice))
+            {
+                BeginDrawing();
+                ClearBackground(BLACK);
+                EndDrawing();
+                continue;
+            }
+
+            introNarrationActive = false;
+            StopMusicStream(*currentMusic);
+            SeekMusicStream(*currentMusic, 0.0f);
+            PlayMusicStream(*currentMusic);
         }
 
         if (!showMenu && !playerDead && !ascension.active && !ascension.completed)
@@ -387,24 +434,14 @@ int main(void)
                 say("HAAA why im falling?");
             }
 
-            if (enemyCounter == 3)
+            while (enemyCounterCache < enemyCounter)
             {
-                say("What are those things?? Good luck that i was with my gun before i come here...");
-            }
-
-            if (enemyCounter == 4)
-            {
-                say("What is this place? Am i dead?");
-            }
-
-            if (enemyCounter == 5)
-            {
-                say("I only remember of grabing my gun because someone broke in my house...");
-            }
-
-            if (enemyCounter == 6)
-            {
-                say("Why those things keep showing up?");
+                enemyCounterCache++;
+                int dialogueIndex = enemyCounterCache - 3;
+                if (dialogueIndex >= 0 &&
+                    dialogueIndex < (int)(sizeof(enemyCounterDialogues) /
+                                          sizeof(enemyCounterDialogues[0])))
+                    say(enemyCounterDialogues[dialogueIndex]);
             }
 
             if (weapon.shotThisFrame)
@@ -485,7 +522,7 @@ int main(void)
                 hazePhase = HAZE_PHASE_PRELUDE;
                 hazePhaseStartTime = GetTime();
                 SwitchMusic(&currentMusic, hazePreludeTrack);
-                say("What? why in felling weird...");
+                say("Oh, no......");
             }
         }
 
@@ -574,6 +611,8 @@ int main(void)
             playerDeathTime = 0.0;
             showMenu = true;
             enemyCounter = 0;
+            enemyCounterCache = 0;
+            ClearSayQueue();
             hazePhase = HAZE_PHASE_WAITING;
             hazePhaseStartTime = 0.0;
             tick = 0;
@@ -879,6 +918,7 @@ int main(void)
     UnloadSound(pistolReload);
     UnloadSound(machineGunShot);
     UnloadSound(machineGunReload);
+    UnloadSound(narrationVoice);
     UnloadMusicStream(musicAmbient);
     UnloadMusicStream(musicDeath);
     UnloadMusicStream(musicHazePrelude);
